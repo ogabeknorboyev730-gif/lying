@@ -19,6 +19,7 @@ const write=()=>REMOTE?rcmd(['SET','karvon:data',JSON.stringify(D)]):new Promise
 let chain=Promise.resolve();
 const save=()=>{const p=chain.then(write);chain=p.catch(()=>{});return p};
 const M={};let fails=[];
+let AVB=null;try{AVB=JSON.parse(fs.readFileSync(path.join(__dirname,'karvon-avatarlar.json'),'utf8')).map(b=>Buffer.from(b,'base64'))}catch(e){}
 const sh=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=crypto.randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
 const eq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
 const adm=t=>!!t&&D.tokens.includes(t);
@@ -62,8 +63,10 @@ const srv=http.createServer(async(req,res)=>{
     }
     const am=pn.match(/^\/avatars\/(\d{1,2})\.webp$/);
     if(am&&+am[1]<30){
-      try{const f=fs.readFileSync(path.join(__dirname,'avatars',am[1]+'.webp'));res.writeHead(200,{'content-type':'image/webp','cache-control':'public,max-age=604800'});return res.end(f)}
-      catch(e){return out(404,{e:'Topilmadi'})}
+      let f=AVB&&AVB[+am[1]];
+      if(!f)for(const d of [path.join(__dirname,'avatars'),__dirname]){try{f=fs.readFileSync(path.join(d,am[1]+'.webp'));break}catch(e){}}
+      if(!f)return out(404,{e:'Topilmadi'});
+      res.writeHead(200,{'content-type':'image/webp','cache-control':'public,max-age=604800'});return res.end(f);
     }
     if(pn==='/api/stream'){
       const m=M[u.searchParams.get('code')];if(!m)return out(404,{e:'Poyga topilmadi'});
