@@ -30,10 +30,10 @@ function cleanSets(a){
     qs:(Array.isArray(s.qs)?s.qs:[]).slice(0,500).filter(q=>q&&Array.isArray(q.o)&&q.o.length===4&&q.a>=0&&q.a<4)
       .map(q=>({q:str(q.q,300),o:q.o.map(x=>str(x,200)),a:q.a|0})).filter(q=>q.q&&q.o.every(Boolean))}));
 }
-const board=m=>Object.entries(m.p).filter(([,p])=>p.n).map(([id,p])=>({id,n:p.n,v:p.v,s:p.s,g:p.g})).sort((a,b)=>b.s-a.s);
+const board=m=>Object.entries(m.p).filter(([,p])=>p.n).map(([id,p])=>({id,n:p.n,v:p.v,s:p.s,g:p.g,pr:p.pr})).sort((a,b)=>b.s-a.s);
 function view(m,pid,isA){
   const b=board(m),v={code:m.code,name:m.name,state:m.state,qi:m.qi,total:m.qs.length,lim:m.lim,count:b.length,
-    top:b.slice(0,5).map(({n,v,s,g})=>({n,v,s,g}))};
+    top:b.slice(0,5).map(({n,v,s,g,pr})=>({n,v,s,g,pr}))};
   if(m.state==='question'){const q=m.qs[m.qi];v.q=q.q;v.o=q.o;v.left=Math.max(0,m.end-Date.now());v.ans=b.filter(x=>m.p[x.id].a[m.qi]).length}
   if(m.state==='reveal'){const q=m.qs[m.qi];v.q=q.q;v.o=q.o;v.c=q.a}
   if(isA)v.names=b.map(x=>({n:x.n,v:x.v}));
@@ -45,6 +45,7 @@ function broadcast(m){for(const c of m.cl)c.res.write('data: '+JSON.stringify(vi
 function reveal(m){
   if(m.state!=='question')return;
   clearTimeout(m.tm);m.state='reveal';
+  board(m).forEach((x,i)=>{m.p[x.id].pr=i+1});
   for(const p of Object.values(m.p)){const a=p.a[m.qi];p.g=a?a.pts:0;p.s+=p.g}
   broadcast(m);
 }

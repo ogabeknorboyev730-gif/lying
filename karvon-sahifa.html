@@ -89,6 +89,26 @@ a{color:var(--lapis)}
 @keyframes rise{from{height:0}to{height:var(--h)}}
 @keyframes pop{0%{opacity:0;transform:translateY(-46px) scale(.55)}100%{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.pb,.pi{animation-duration:.01s;animation-delay:0s}}
+.qc{position:relative;background:var(--sf);border:1.5px solid var(--line);border-radius:18px;padding:28px 18px 18px;margin:24px 0 14px;box-shadow:0 8px 22px rgba(20,27,77,.14)}
+.qc .q{margin:0}
+.qn{position:absolute;left:14px;top:-20px;width:44px;height:44px;display:grid;place-items:center;font:800 15px Unbounded,sans-serif;color:#2A1700;background:linear-gradient(135deg,var(--gold),var(--sun));clip-path:polygon(50% 0,61% 20%,85% 15%,80% 39%,100% 50%,80% 61%,85% 85%,61% 80%,50% 100%,39% 80%,15% 85%,20% 61%,0 50%,20% 39%,15% 15%,39% 20%)}
+.gh b{display:flex;align-items:center;gap:10px}
+#tl.lo{background:var(--rose);color:#fff;border-color:var(--rose);animation:pulse .6s infinite alternate}
+@keyframes pulse{to{transform:scale(1.1)}}
+@keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+@keyframes glow{0%{box-shadow:0 0 0 0 var(--turq)}60%{box-shadow:0 0 0 12px transparent}}
+.opt.wrong{animation:shake .4s}.opt.right{animation:glow .9s}
+.res{animation:pop .6s cubic-bezier(.2,1.3,.4,1) both}
+.opt{padding:15px 16px;font-weight:500}
+.race{position:relative;margin:6px 0 12px}
+.rr{position:absolute;left:0;right:0;height:92px;display:flex;align-items:center;gap:12px;transition:transform 1.1s cubic-bezier(.3,1,.4,1),opacity .6s}
+.rr .rk{font:800 20px Unbounded,sans-serif;width:30px;text-align:center;color:var(--mut)}
+.rb{flex:1;min-width:0}
+.rb .sp b{display:flex;align-items:center;gap:8px;min-width:0}
+.rr.mine .rb b{color:var(--sun)}
+.rr:not(.on) .mv{opacity:0}.mv{display:inline-flex;gap:6px;font-size:12px;transition:opacity .5s .9s}
+.up{color:var(--turq)}.dn{color:var(--rose)}.gn{color:var(--gold)}
+.rr .rd{height:18px}.rr .rd i{transition:width 1.1s cubic-bezier(.3,1,.4,1)}.rr .rd em{transition:left 1.1s cubic-bezier(.3,1,.4,1)}
 </style>
 </head>
 <body>
@@ -148,7 +168,7 @@ function nameForm(){
   const go=async()=>{if($('#ok').disabled)return;try{await api('/api/name',{code:P.code,pid:P.pid,name:$('#nm').value,v:ch})}catch(e){fail(e)}};
   $('#ok').onclick=go;$('#nm').onkeydown=e=>{if(e.key==='Enter')go()};
 }
-const bar=()=>`<div class="gh"><b>${V.me?av(V.me.v,28)+' ':''}${esc(V.name)}</b>${V.qi>=0?`<span>Savol ${V.qi+1}/${V.total}</span>`:''}</div>`;
+const bar=()=>`<div class="gh"><b>${V.me?av(V.me.v,40):''}${esc(V.name)}</b>${V.qi>=0?`<span>Savol ${V.qi+1}/${V.total}</span>`:''}</div>`;
 function lanes(){
   const mx=V.total*1000;
   return `<div>${V.top.map((x,i)=>{const w=Math.max(2,Math.min(100,x.s/mx*100));
@@ -158,7 +178,7 @@ function lanes(){
 }
 function tick(){
   const f=()=>{const l=Math.max(0,V.left-(performance.now()-V.at)),e=$('#tl');if(!e)return;
-    e.textContent=Math.ceil(l/1000)+' soniya';const c=$('#cm');if(c)c.style.left=Math.min(100,(1-l/V.lim)*100)+'%';
+    e.textContent=Math.ceil(l/1000)+' soniya';e.classList.toggle('lo',l<5000&&l>0);const c=$('#cm');if(c)c.style.left=Math.min(100,(1-l/V.lim)*100)+'%';
     if(l>0)raf=requestAnimationFrame(f)};f();
 }
 const opts=(cls,dis)=>V.o.map((t,i)=>`<button class="opt ${cls(i)}" data-i="${i}" ${dis?'disabled':''}><b>${'ABCD'[i]}</b>${esc(t)}</button>`).join('');
@@ -166,16 +186,33 @@ function pLobby(){app.innerHTML=`${bar()}<div class="card"><div class="me">${av(
 function pQ(){
   const m=V.me,d=m.c!=null;
   app.innerHTML=`${bar()}<div class="track"><span id="cm">🐪</span></div><div class="stats"><span id="tl"></span><span>${m.s} km</span></div>
-  <p class="q">${esc(V.q)}</p>${opts(i=>m.c===i?'sel':'',d)}
+  <div class="qc"><div class="qn">${V.qi+1}</div><p class="q">${esc(V.q)}</p></div>${opts(i=>m.c===i?'sel':'',d)}
   <p class="hint">${d?'Javob qabul qilindi. Boshqalar kutilmoqda…':'Qanchalik tez javob bersangiz, shuncha koʻp km.'}</p>`;
   document.querySelectorAll('.opt').forEach(b=>b.onclick=async()=>{try{await api('/api/answer',{code:P.code,pid:P.pid,c:+b.dataset.i})}catch(e){fail(e)}});
   tick();
 }
+function race(){
+  const RH=100,mx=V.total*1000,me=V.me&&V.me.n,n=V.top.length;
+  const rows=V.top.map((x,i)=>{const pr=x.pr||i+1,ch=pr-(i+1),a=x.s-x.g,w=Math.max(2,Math.min(100,a/mx*100));
+    return `<div class="rr${x.n===me?' mine':''}" data-i="${i}" data-s="${x.s}" data-a="${a}" style="transform:translateY(${(Math.min(pr,n+1)-1)*RH}px);opacity:${pr>n?0:1}"><span class="rk">${pr}</span>${av(x.v,64)}<div class="rb"><div class="sp"><b>${esc(x.n)}<span class="mv">${ch>0?`<span class="up">▲${ch}</span>`:ch<0?`<span class="dn">▼${-ch}</span>`:''}${x.g?`<span class="gn">+${x.g}</span>`:''}</span></b><span class="rkm">${a} km</span></div><div class="rd"><i style="width:${w}%"></i><em style="left:${w}%">🐪</em></div></div></div>`}).join('');
+  const m=V.me,tail=m&&m.rank>5?`<div class="rr mine on" style="position:relative;margin-top:8px;opacity:1;height:84px"><span class="rk">${m.rank}</span>${av(m.v,56)}<div class="rb"><b>${esc(m.n)}</b> · ${m.s} km <span class="gn">+${m.g}</span></div></div>`:'';
+  return `<div class="race" id="race" data-qi="${V.qi}" style="height:${n*RH}px">${rows}</div>${tail}`;
+}
+function animRace(){
+  const rc=$('#race');if(!rc)return;const RH=100,mx=V.total*1000;
+  setTimeout(()=>{[...rc.children].forEach(r=>{
+    const i=+r.dataset.i,s=+r.dataset.s,a=+r.dataset.a,w=Math.max(2,Math.min(100,s/mx*100)),el=r.querySelector('.rkm'),t0=performance.now();
+    r.style.transform=`translateY(${i*RH}px)`;r.style.opacity=1;r.classList.add('on');r.querySelector('.rk').textContent=i+1;
+    r.querySelector('.rd i').style.width=w+'%';r.querySelector('.rd em').style.left=w+'%';
+    const f=t=>{if(!el.isConnected)return;const k=Math.min(1,(t-t0)/1100),e=1-Math.pow(1-k,3);el.textContent=Math.round(a+(s-a)*e)+' km';if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)})},700);
+}
 function pRev(){
+  if($('#race')&&$('#race').dataset.qi==V.qi)return;
   const m=V.me,ok=m.c===V.c;
-  app.innerHTML=`${bar()}<p class="q">${esc(V.q)}</p>${opts(i=>i===V.c?'right':i===m.c?'wrong':'dim',true)}
+  app.innerHTML=`${bar()}<div class="qc"><div class="qn">${V.qi+1}</div><p class="q">${esc(V.q)}</p></div>${opts(i=>i===V.c?'right':i===m.c?'wrong':'dim',true)}
   <div class="res ${ok?'ok':'no'}"><span>${m.c==null?'Javob bermadingiz':ok?'Toʻgʻri!':'Xato'}</span><span>+${m.g} km</span></div>
-  <p class="hint">Sizning oʻrningiz: ${m.rank}-oʻrin, jami ${m.s} km. Keyingi savolni ustoz ochadi.</p><h2 style="margin-top:18px">Yetakchilar</h2>${lanes()}`;
+  <h2 style="margin:22px 0 8px">Reyting</h2>${race()}<p class="hint">Sizning oʻrningiz: ${m.rank}-oʻrin, jami ${m.s} km. Keyingi savolni ustoz ochadi.</p>`;
+  animRace();
 }
 function pFin(){
   if($('#pod'))return;
@@ -254,13 +291,14 @@ function host(){
     $('#go').onclick=()=>act('next');
   }else if(V.state==='question'){
     app.innerHTML=`${head}<div class="track"><span id="cm">🐪</span></div><div class="stats"><span id="tl"></span><span>Javob berdi: ${V.ans}/${V.count}</span></div>
-    <p class="q">${esc(V.q)}</p>${opts(()=>'',true)}<button id="rv">Hozir yakunlash</button>`;
+    <div class="qc"><div class="qn">${V.qi+1}</div><p class="q">${esc(V.q)}</p></div>${opts(()=>'',true)}<button id="rv">Hozir yakunlash</button>`;
     $('#rv').onclick=()=>act('reveal');tick();
   }else if(V.state==='reveal'){
+    if($('#race')&&$('#race').dataset.qi==V.qi)return;
     const last=V.qi+1>=V.total;
-    app.innerHTML=`${head}<p class="q">${esc(V.q)}</p>${opts(i=>i===V.c?'right':'dim',true)}<h2 style="margin:18px 0 0">Yetakchilar</h2>${lanes()}
+    app.innerHTML=`${head}<div class="qc"><div class="qn">${V.qi+1}</div><p class="q">${esc(V.q)}</p></div>${opts(i=>i===V.c?'right':'dim',true)}<h2 style="margin:22px 0 8px">Reyting</h2>${race()}
     <div class="row"><button id="nx">${last?'Natijalarni chiqarish':'Keyingi savol'}</button><button class="x" id="en">Tugatish</button></div>`;
-    $('#nx').onclick=()=>act('next');
+    $('#nx').onclick=()=>act('next');animRace();
   }else{
     if($('#pod'))return;
     app.innerHTML=`${hero('Poyga yakunlandi',V.name,1)}<h2 style="margin-top:20px">Eng yaxshi beshlik</h2>${podium()}<button id="bk">Ustoz paneliga qaytish</button>`;
