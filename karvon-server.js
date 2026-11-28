@@ -33,13 +33,14 @@ function cleanSets(a){
 const board=m=>Object.entries(m.p).filter(([,p])=>p.n).map(([id,p])=>({id,n:p.n,v:p.v,st:p.st,tid:p.tid,s:p.s,g:p.g,pr:p.pr})).sort((a,b)=>b.s-a.s);
 function view(m,pid,isA){
   const b=board(m),v={code:m.code,name:m.name,state:m.state,qi:m.qi,total:m.qs.length,lim:m.lim,count:b.length,
-    top:b.slice(0,5).map(({n,v,st,s,g,pr})=>({n,v,st,s,g,pr}))};
+    top:b.slice(0,5).map(({n,v,st,tid,s,g,pr})=>({n,v,st,tid,s,g,pr}))};
   v.max=m.qs.reduce((a,q)=>a+(q.x2?2000:1000),0);
   if(m.state==='read'||m.state==='question'){const q=m.qs[m.qi];v.q=q.q;v.x2=!!q.x2;v.left=Math.max(0,m.end-Date.now());v.dur=m.state==='read'?m.rd:m.lim;
     if(m.state==='question'){v.o=q.o;v.ans=b.filter(x=>m.p[x.id].a[m.qi]).length}}
   if(m.state==='reveal'){const q=m.qs[m.qi];v.q=q.q;v.o=q.o;v.c=q.a;v.x2=!!q.x2}
   if((m.state==='reveal'&&isA)||m.state==='final')v.all=b.map(x=>[x.n,x.v,x.s,x.g,x.pr,x.st,x.tid]);
-  if(isA)v.names=b.map(x=>({n:x.n,v:x.v}));
+  if(isA)v.names=b.map(x=>({n:x.n,v:x.v,t:x.tid,st:x.st}));
+  if(!isA&&(m.state==='lobby'||m.state==='reveal'))v.crew=b.map(x=>({n:x.n,v:x.v,t:x.tid,st:x.st}));
   const p=m.p[pid];
   if(p){const r=b.findIndex(x=>x.id===pid),a=p.a[m.qi];v.me={n:p.n,v:p.v,st:p.st,s:p.s,g:p.g,rank:r+1,t:p.tid,pr:p.pr,c:a?a.c:null};
     if(m.state==='reveal'&&r>=0){const o=x=>x&&{n:x.n,v:x.v,s:x.s,g:x.g,st:x.st,t:m.p[x.id].tid,r:b.indexOf(x)+1};v.nb={ahead:o(b[r-1]),behind:o(b[r+1]),leader:r>1?o(b[0]):null}}
@@ -104,17 +105,17 @@ const srv=http.createServer(async(req,res)=>{
     }
     if(pn==='/api/throw'){
       const m=M[str(b.code,8)],p=m&&m.p[b.pid];if(!p||!p.n)throw 'Poyga topilmadi';
-      if(m.state!=='reveal')throw 'Hozir stiker yuborib boʻlmaydi';
-      if(!Number.isInteger(b.st)||b.st<0||b.st>=24)throw 'Stiker topilmadi';
+      if(!['lobby','reveal','final'].includes(m.state))throw 'Hozir stiker yuborib boʻlmaydi';
+      if(!Number.isInteger(b.st)||b.st<0||b.st>=20)throw 'Stiker topilmadi';
       const to=Object.values(m.p).find(x=>x.n&&x.tid===b.to);if(!to||to===p)throw 'Oluvchi topilmadi';
       const now=Date.now();if(p.tt&&now-p.tt<700)throw 'Sekinroq';p.tt=now;
-      const ev='event: throw\ndata: '+JSON.stringify({to:to.tid,from:p.n,fv:p.v,st:b.st})+'\n\n';
+      const ev='event: throw\ndata: '+JSON.stringify({to:to.tid,ft:p.tid,tn:to.n,from:p.n,fv:p.v,st:b.st})+'\n\n';
       for(const c of m.cl)if(c.adm||c.pid===b.pid||(m.p[c.pid]&&m.p[c.pid].tid===to.tid))c.res.write(ev);
       return out(200,{ok:1});
     }
     if(pn==='/api/sticker'){
       const m=M[str(b.code,8)],p=m&&m.p[b.pid];if(!p||!p.n)throw 'Poyga topilmadi';
-      if(!Number.isInteger(b.st)||b.st<-1||b.st>=24)throw 'Stiker topilmadi';
+      if(!Number.isInteger(b.st)||b.st<-1||b.st>=20)throw 'Stiker topilmadi';
       const now=Date.now();if(p.t&&now-p.t<400)throw 'Sekinroq';p.t=now;
       p.st=b.st;bcSoon(m);return out(200,{ok:1});
     }
@@ -124,7 +125,7 @@ const srv=http.createServer(async(req,res)=>{
         const n=str(b.name,20).replace(/\s+/g,' ');
         if(n.length<2)throw 'Ism kamida 2 ta belgi boʻlsin';
         if(board(m).some(x=>x.n.toLowerCase()===n.toLowerCase()))throw 'Bu ism band, boshqasini yozing';
-        const av=b.v;if(!Number.isInteger(av)||av<0||av>29)throw 'Avatar tanlang';p.n=n;p.v=av;broadcast(m);return out(200,{ok:1});
+        const av=b.v;if(!Number.isInteger(av)||av<0||av>29)throw 'Avatar tanlang';p.n=n;p.v=av;bcSoon(m);return out(200,{ok:1});
       }
       if(!p.n)throw 'Avval ismingizni yozing';
       const c=b.c|0,now=Date.now();
