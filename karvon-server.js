@@ -34,10 +34,11 @@ const board=m=>Object.entries(m.p).filter(([,p])=>p.n).map(([id,p])=>({id,n:p.n,
 function view(m,pid,isA){
   const b=board(m),v={code:m.code,name:m.name,state:m.state,qi:m.qi,total:m.qs.length,lim:m.lim,count:b.length,
     top:b.slice(0,5).map(({n,v,st,tid,s,g,pr})=>({n,v,st,tid,s,g,pr}))};
+  v.auto=!!m.auto;
   v.max=m.qs.reduce((a,q)=>a+(q.x2?2000:1000),0);
   if(m.state==='read'||m.state==='question'){const q=m.qs[m.qi];v.q=q.q;v.x2=!!q.x2;v.left=Math.max(0,m.end-Date.now());v.dur=m.state==='read'?m.rd:m.lim;
     if(m.state==='question'){v.o=q.o;v.ans=b.filter(x=>m.p[x.id].a[m.qi]).length}}
-  if(m.state==='reveal'){const q=m.qs[m.qi];v.q=q.q;v.o=q.o;v.c=q.a;v.x2=!!q.x2}
+  if(m.state==='reveal'){const q=m.qs[m.qi];v.q=q.q;v.o=q.o;v.c=q.a;v.x2=!!q.x2;v.dur=m.rs;v.paused=!!m.paused;v.left=m.auto?(m.paused?m.pl:Math.max(0,m.end-Date.now())):null}
   if((m.state==='reveal'&&isA)||m.state==='final')v.all=b.map(x=>[x.n,x.v,x.s,x.g,x.pr,x.st,x.tid]);
   if(isA)v.names=b.map(x=>({n:x.n,v:x.v,t:x.tid,st:x.st}));
   if(!isA&&(m.state==='lobby'||m.state==='reveal'))v.crew=b.map(x=>({n:x.n,v:x.v,t:x.tid,st:x.st}));
@@ -54,6 +55,7 @@ function reveal(m){
   clearTimeout(m.tm);m.state='reveal';
   board(m).forEach((x,i)=>{m.p[x.id].pr=i+1});
   for(const p of Object.values(m.p)){const a=p.a[m.qi];p.g=a?a.pts:0;p.s+=p.g}
+  if(m.auto){m.paused=false;m.end=Date.now()+m.rs;m.tm=setTimeout(()=>next(m),m.rs)}
   broadcast(m);
 }
 function ask(m){
@@ -62,6 +64,7 @@ function ask(m){
 }
 function next(m){
   if(m.state!=='lobby'&&m.state!=='reveal')return;
+  clearTimeout(m.tm);m.paused=false;
   if(m.qi+1>=m.qs.length){m.state='final';setTimeout(()=>delete M[m.code],6*3600e3)}
   else{m.qi++;m.state='read';m.end=Date.now()+m.rd;m.tm=setTimeout(()=>ask(m),m.rd)}
   broadcast(m);
@@ -149,15 +152,17 @@ const srv=http.createServer(async(req,res)=>{
       const qs=sh(s.qs).map(q=>{const i=sh([0,1,2,3]);return{q:q.q,o:i.map(k=>q.o[k]),a:i.indexOf(q.a)}});
       const dn=Number.isInteger(b.dbl)?Math.max(0,Math.min(qs.length,b.dbl)):Math.min(qs.length,2);
       sh([...qs.keys()]).slice(0,dn).forEach(k=>{qs[k].x2=true});
-      M[code]={code,name:s.name,lim:Math.min(60,Math.max(8,(b.lim|0)||20))*1000,rd:Math.min(15,Math.max(3,(b.rd|0)||6))*1000,qs,state:'lobby',qi:-1,p:{},cl:[]};
+      M[code]={code,name:s.name,lim:Math.min(60,Math.max(8,(b.lim|0)||20))*1000,rd:Math.min(15,Math.max(3,(b.rd|0)||6))*1000,qs,auto:b.mode==='auto',rs:Math.min(30,Math.max(5,(b.rs|0)||10))*1000,state:'lobby',qi:-1,p:{},cl:[]};
       return out(200,{code});
     }
     if(pn==='/api/host'){
       const m=M[str(b.code,8)];if(!m)throw 'Poyga topilmadi';
       if(b.action==='next')next(m);
       else if(b.action==='ask')ask(m);
+      else if(b.action==='pause'){if(m.state==='reveal'&&m.auto&&!m.paused){clearTimeout(m.tm);m.paused=true;m.pl=Math.max(0,m.end-Date.now());broadcast(m)}}
+      else if(b.action==='resume'){if(m.paused){m.paused=false;m.end=Date.now()+m.pl;m.tm=setTimeout(()=>next(m),m.pl);broadcast(m)}}
       else if(b.action==='reveal')reveal(m);
-      else if(b.action==='end'){reveal(m);m.state='final';broadcast(m)}
+      else if(b.action==='end'){reveal(m);clearTimeout(m.tm);m.state='final';broadcast(m)}
       return out(200,{ok:1});
     }
     out(404,{e:'Topilmadi'});
