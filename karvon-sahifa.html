@@ -176,6 +176,15 @@ button.ct:hover{border-color:var(--gold);transform:translateY(-2px)}
 .sk{padding:8px 11px;border-radius:20px}.sk i{font-size:30px}
 .skb{display:flex;justify-content:center}
 .fly .sk{padding:10px 15px;border-radius:26px}.fly .sk i{font-size:54px}
+.hbar{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px;padding:10px 0;background:var(--bg)}
+.hbar .hq{margin-left:auto;font-weight:700;color:var(--mut);font-size:14px}
+.okc{background:var(--sf);border:1.5px solid var(--turq);border-radius:14px;padding:10px 14px;margin-top:4px}
+.sk{background:none!important;border:0!important;box-shadow:none!important;text-shadow:none;padding:2px 4px;border-radius:0;transform:none}
+.sk i{font-size:34px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.45))}
+.skb:hover .sk{transform:scale(1.2)}
+.fly .sk{padding:0}.fly .sk i{font-size:62px}
+.st{background:none;border:0;box-shadow:none;font-size:26px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.7))}
+.rr.sm .st{font-size:17px}
 </style>
 </head>
 <body>
@@ -481,8 +490,9 @@ function host(){
   }else if(V.state==='reveal'){
     if($('#race')&&$('#race').dataset.qi==V.qi)return;
     const last=V.qi+1>=V.total;
-    app.innerHTML=`${head}${qcard()}${opts(i=>i===V.c?'right':'dim',true)}<h2 style="margin:22px 0 8px">Reyting</h2><div class="arena">${race()}</div>
-    <div class="row"><button id="nx">${last?'Natijalarni chiqarish':'Keyingi savol'}</button><button class="x" id="en">Tugatish</button></div>`;
+    app.innerHTML=`<div class="hbar"><button id="nx">${last?'Natijalarni chiqarish ➜':'Keyingi savol ➜'}</button><button class="x" id="en">Tugatish</button><span class="hq">Savol ${V.qi+1}/${V.total}</span></div>
+    <div class="okc">✅ Toʻgʻri javob: <b>${'ABCD'[V.c]}) ${esc(V.o[V.c])}</b>${V.x2?' · 🔥 2x':''}</div>
+    <h2 style="margin:16px 0 8px">Reyting</h2><div class="arena">${race()}</div>`;
     $('#nx').onclick=()=>act('next');animRace();
   }else{
     if($('#pod'))return;
