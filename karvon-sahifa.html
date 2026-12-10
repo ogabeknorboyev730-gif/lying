@@ -472,7 +472,7 @@ function adminEntry(){
 }
 function adminLogin(){
   leave();role='a';
-  app.innerHTML=`<h2>Ustoz kirishi</h2><div class="card"><label class="f" for="lgn">Login</label><input id="lgn" autocomplete="username" autocapitalize="none" placeholder="masalan: admin01" value="${esc(LS.g('klogin')||'')}">
+  app.innerHTML=`<h2>Ustoz kirishi</h2><div class="card"><label class="f" for="lgn">Login</label><input id="lgn" autocomplete="username" autocapitalize="none" value="${esc(LS.g('klogin')||'')}">
   <label class="f" for="pw">Parol</label><input id="pw" type="password" autocomplete="current-password">
   <div class="row" style="margin-top:12px"><button id="lg">Kirish</button><button class="g" id="bk">Orqaga</button></div></div>
   <p class="hint">Yangi qurilmada ham shu login va parol bilan kirasiz — qurilma eslab qolinadi.</p>`;
