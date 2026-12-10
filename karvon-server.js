@@ -8,7 +8,8 @@ const PORT=process.env.PORT||3000,FILE=process.env.DATA_FILE||path.join(__dirnam
 // Qoʻshimcha akkauntlar: EXTRA_ADMINS="nom1:parol1,nom2:parol2"
 const ACCTS=[{id:'admin01',pw:process.env.ADMIN_PASSWORD||'admin01'},{id:'admin02',pw:process.env.ADMIN2_PASSWORD||'admin02'}];
 (process.env.EXTRA_ADMINS||'').split(',').forEach(x=>{const i=x.indexOf(':');if(i>0){const id=x.slice(0,i).trim().replace(/[^\w.-]/g,'').slice(0,30),pw=x.slice(i+1).trim();if(id&&pw&&!ACCTS.some(a=>a.id===id))ACCTS.push({id,pw})}});
-let D={acc:{},tk:{}};
+const OWNER=process.env.OWNER_ACCOUNT||'admin01'; // faqat shu akkaunt yangi akkaunt ochadi
+let D={acc:{},tk:{},users:{}};
 // Doimiy saqlash: UPSTASH_REDIS_REST_URL va UPSTASH_REDIS_REST_TOKEN berilsa — bazada, aks holda faylda (Renderda vaqtinchalik!)
 const RURL=process.env.UPSTASH_REDIS_REST_URL,RTOK=process.env.UPSTASH_REDIS_REST_TOKEN,REMOTE=!!(RURL&&RTOK);
 async function rcmd(c){
@@ -18,7 +19,7 @@ async function rcmd(c){
 function migrate(){
   if(D.sets){D.acc=D.acc||{};D.acc.admin01=D.acc.admin01||{sets:[]};if(!D.acc.admin01.sets.length)D.acc.admin01.sets=D.sets;delete D.sets}
   if(Array.isArray(D.tokens)){D.tk=D.tk||{};D.tokens.forEach(t=>{D.tk[t]='admin01'});delete D.tokens}
-  D.acc=D.acc||{};D.tk=D.tk||{};ACCTS.forEach(a=>{if(!D.acc[a.id])D.acc[a.id]={sets:[]}});
+  D.acc=D.acc||{};D.tk=D.tk||{};D.users=D.users||{};Object.keys(D.users).forEach(id=>{if(!D.acc[id])D.acc[id]={sets:[]}});ACCTS.forEach(a=>{if(!D.acc[a.id])D.acc[a.id]={sets:[]}});
 }
 async function load(){
   if(REMOTE){const v=await rcmd(['GET','karvon:data']);if(v)Object.assign(D,JSON.parse(v))}
@@ -32,7 +33,18 @@ const M={};let fails=[];
 let AVB=null;try{AVB=JSON.parse(fs.readFileSync(path.join(__dirname,'karvon-avatarlar.json'),'utf8')).map(b=>Buffer.from(b,'base64'))}catch(e){}
 const sh=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=crypto.randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
 const eq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
-const who=t=>{const a=t&&D.tk[t];return a&&ACCTS.some(x=>x.id===a)?a:null};
+const who=t=>{const a=t&&D.tk[t];return a&&(ACCTS.some(x=>x.id===a)||D.users[a])?a:null};
+function findAcc(login,pw){
+  const l=str(login,30).toLowerCase();
+  if(!l){const a=ACCTS.find(a=>eq(pw,a.pw));return a?a.id:null}
+  const a=ACCTS.find(a=>a.id.toLowerCase()===l);if(a)return eq(pw,a.pw)?a.id:null;
+  const u=D.users[l];if(!u)return null;
+  const h=crypto.scryptSync(String(pw),Buffer.from(u.salt,'hex'),32);
+  return crypto.timingSafeEqual(h,Buffer.from(u.hash,'hex'))?l:null;
+}
+const hashPw=pw=>{const salt=crypto.randomBytes(16);return{salt:salt.toString('hex'),hash:crypto.scryptSync(String(pw),salt,32).toString('hex')}};
+const accList=()=>[...ACCTS.map(a=>({id:a.id,builtin:true})),...Object.keys(D.users).map(id=>({id,builtin:false,created:D.users[id].created}))]
+  .map(x=>{const st=(D.acc[x.id]||{sets:[]}).sets;return{...x,owner:x.id===OWNER,sets:st.length,qs:st.reduce((n,q)=>n+q.qs.length,0)}});
 const str=(v,n)=>String(v==null?'':v).trim().slice(0,n);
 function cleanSets(a){
   if(!Array.isArray(a))throw 'Notoʻgʻri maʼlumot';
@@ -108,11 +120,11 @@ const srv=http.createServer(async(req,res)=>{
     if(pn==='/api/login'){
       const now=Date.now();fails=fails.filter(x=>now-x<6e4);
       if(fails.length>=8)return out(429,{e:'Koʻp urinish. 1 daqiqadan keyin urining'});
-      const ac=ACCTS.find(a=>eq(b.password,a.pw));
-      if(!ac){fails.push(now);return out(401,{e:'Parol notoʻgʻri'})}
-      const tk=crypto.randomBytes(24).toString('hex');D.tk[tk]=ac.id;
+      const aid=findAcc(b.login,b.password);
+      if(!aid){fails.push(now);return out(401,{e:'Login yoki parol notoʻgʻri'})}
+      const tk=crypto.randomBytes(24).toString('hex');D.tk[tk]=aid;
       const ks=Object.keys(D.tk);if(ks.length>60)ks.slice(0,ks.length-60).forEach(k=>delete D.tk[k]);
-      save().catch(()=>{});return out(200,{token:tk,acc:ac.id});
+      save().catch(()=>{});return out(200,{token:tk,acc:aid});
     }
     if(pn==='/api/join'){
       const m=M[str(b.code,8)];if(!m||m.state==='final')throw 'Bunday faol poyga yoʻq';
@@ -153,12 +165,40 @@ const srv=http.createServer(async(req,res)=>{
     }
     const acc=who(t);if(!acc)return out(401,{e:'Kirish talab qilinadi'});
     const AC=D.acc[acc]||(D.acc[acc]={sets:[]});
+    if(pn.startsWith('/api/accounts')){
+      if(acc!==OWNER)return out(403,{e:'Faqat bosh ustoz akkauntlarni boshqara oladi'});
+      if(pn==='/api/accounts'&&req.method==='GET')return out(200,{list:accList()});
+      if(pn==='/api/accounts/create'){
+        const l=str(b.login,30).toLowerCase(),pw=String(b.password||'');
+        if(!/^[a-z0-9._-]{3,20}$/.test(l))throw 'Login 3–20 ta belgi: kichik harf, raqam, nuqta, chiziq';
+        if(ACCTS.some(a=>a.id.toLowerCase()===l)||D.users[l])throw 'Bu login band';
+        if(pw.length<4||pw.length>60)throw 'Parol kamida 4 ta belgi boʻlsin';
+        D.users[l]={...hashPw(pw),created:Date.now()};D.acc[l]={sets:[]};
+        try{await save()}catch(e){delete D.users[l];delete D.acc[l];throw 'Saqlab boʻlmadi, qayta urinib koʻring'}
+        return out(200,{list:accList()});
+      }
+      const id=str(b.id,30).toLowerCase();
+      if(!D.users[id])throw 'Akkaunt topilmadi (ichki akkauntlarni bu yerdan oʻzgartirib boʻlmaydi)';
+      const dropTk=()=>Object.keys(D.tk).forEach(k=>{if(D.tk[k]===id)delete D.tk[k]});
+      if(pn==='/api/accounts/delete'){
+        const u=D.users[id],a=D.acc[id];delete D.users[id];delete D.acc[id];dropTk();
+        try{await save()}catch(e){D.users[id]=u;D.acc[id]=a;throw 'Saqlab boʻlmadi, qayta urinib koʻring'}
+        return out(200,{list:accList()});
+      }
+      if(pn==='/api/accounts/password'){
+        const pw=String(b.password||'');if(pw.length<4||pw.length>60)throw 'Parol kamida 4 ta belgi boʻlsin';
+        const u=D.users[id];D.users[id]={...hashPw(pw),created:u.created};dropTk();
+        try{await save()}catch(e){D.users[id]=u;throw 'Saqlab boʻlmadi, qayta urinib koʻring'}
+        return out(200,{list:accList()});
+      }
+      return out(404,{e:'Topilmadi'});
+    }
     if(pn==='/api/sets'){
       if(req.method==='PUT'){
         const old=AC.sets;AC.sets=cleanSets(b.sets);
         try{await save()}catch(e){AC.sets=old;console.error('Saqlash xatosi:',e.message);throw 'Saqlab boʻlmadi, qayta urinib koʻring'}
       }
-      return out(200,{sets:AC.sets,acc,store:REMOTE?'remote':'file'});
+      return out(200,{sets:AC.sets,acc,owner:acc===OWNER,store:REMOTE?'remote':'file'});
     }
     if(pn==='/api/match'){
       const s=AC.sets.find(x=>x.id===b.setId);if(!s||!s.qs.length)throw 'Mavzuda savol yoʻq';

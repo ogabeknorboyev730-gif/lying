@@ -464,7 +464,7 @@ function pFin(){
 /* ---------- ustoz ---------- */
 function adminEntry(){
   if(!T)return adminLogin();
-  api('/api/sets').then(async j=>{sets=j.sets;store=j.store;acct=j.acc||'';
+  api('/api/sets').then(async j=>{sets=j.sets;store=j.store;acct=j.acc||'';isOwner=!!j.owner;
     let m=[];try{m=JSON.parse(LS.g('kb_'+acct)||'[]')}catch(e){}
     if(!sets.length&&m.length&&confirm('Serverda savollar topilmadi, lekin bu qurilmada '+m.length+' ta mavzuning nusxasi bor. Tiklaymizmi?')){sets=m;await persist()}
     else if(sets.length)mirror();
@@ -472,24 +472,45 @@ function adminEntry(){
 }
 function adminLogin(){
   leave();role='a';
-  app.innerHTML=`<h2>Ustoz kirishi</h2><div class="card"><label class="f" for="pw">Parol</label><input id="pw" type="password" autocomplete="current-password">
+  app.innerHTML=`<h2>Ustoz kirishi</h2><div class="card"><label class="f" for="lgn">Login</label><input id="lgn" autocomplete="username" autocapitalize="none" placeholder="masalan: admin01" value="${esc(LS.g('klogin')||'')}">
+  <label class="f" for="pw">Parol</label><input id="pw" type="password" autocomplete="current-password">
   <div class="row" style="margin-top:12px"><button id="lg">Kirish</button><button class="g" id="bk">Orqaga</button></div></div>
-  <p class="hint">Yangi qurilmada ham shu parol bilan kirasiz — qurilma eslab qolinadi.</p>`;
-  const go=async()=>{try{const j=await api('/api/login',{password:$('#pw').value});T=j.token;LS.s('kt',T);adminEntry()}catch(e){fail(e)}};
+  <p class="hint">Yangi qurilmada ham shu login va parol bilan kirasiz — qurilma eslab qolinadi.</p>`;
+  const go=async()=>{try{const j=await api('/api/login',{login:$('#lgn').value.trim(),password:$('#pw').value});T=j.token;LS.s('klogin',$('#lgn').value.trim());LS.s('kt',T);adminEntry()}catch(e){fail(e)}};
   $('#lg').onclick=go;$('#pw').onkeydown=e=>{if(e.key==='Enter')go()};$('#bk').onclick=landing;
 }
-let store='',acct='';
+let store='',acct='',isOwner=false;
 const mirror=()=>LS.s('kb_'+acct,JSON.stringify(sets));
 const persist=()=>api('/api/sets',{sets},'PUT').then(j=>{sets=j.sets;store=j.store;mirror();toast('Saqlandi ✓')}).catch(e=>{mirror();toast('SAQLANMADI: '+(e.message||'xatolik'))});
+async function accounts(){
+  let list=[];try{list=(await api('/api/accounts')).list}catch(e){fail(e);return}
+  app.innerHTML=`<div class="sp"><h2>Akkauntlar</h2><button class="g s" id="bk">Orqaga</button></div>
+  <div class="card"><h2 style="font-size:16px">Yangi akkaunt ochish</h2>
+  <label class="f" for="nl">Login (kichik harf, raqam)</label><input id="nl" maxlength="20" autocomplete="off" autocapitalize="none" placeholder="masalan: ustoz_ali">
+  <label class="f" for="np">Parol (kamida 4 ta belgi)</label><input id="np" maxlength="60" autocomplete="off">
+  <div class="row" style="margin-top:12px"><button id="mk">Akkaunt yaratish</button><button class="g" id="gen">Parol oʻylab top</button></div>
+  <p class="hint">Har bir akkauntning oʻz savollar bazasi va oʻz poygalari boʻladi. Login va parolni egasiga yuboring.</p></div>
+  ${list.map(a=>`<div class="card"><div class="sp"><div><b>${esc(a.id)}</b>${a.owner?' <span class="hint">(bosh ustoz)</span>':''}<div class="hint" style="margin:0">${a.sets} ta mavzu · ${a.qs} ta savol${a.builtin?' · ichki akkaunt':''}</div></div>
+  ${a.builtin?'':`<div class="row"><button class="g s" data-pw="${esc(a.id)}">Parolni almashtirish</button><button class="x s" data-del="${esc(a.id)}">Oʻchirish</button></div>`}</div></div>`).join('')}`;
+  $('#bk').onclick=adminHome;
+  $('#gen').onclick=()=>{const c='abcdefghjkmnpqrstuvwxyz23456789';let p='';for(let i=0;i<8;i++)p+=c[Math.floor(Math.random()*c.length)];$('#np').value=p};
+  $('#mk').onclick=async()=>{const l=$('#nl').value.trim().toLowerCase(),p=$('#np').value;
+    try{await api('/api/accounts/create',{login:l,password:p});alert('Akkaunt yaratildi.\n\nLogin: '+l+'\nParol: '+p+'\n\nShuni egasiga yuboring.');accounts()}catch(e){fail(e)}};
+  document.querySelectorAll('[data-pw]').forEach(b=>b.onclick=async()=>{const p=prompt('"'+b.dataset.pw+'" uchun yangi parol (kamida 4 ta belgi):');if(!p)return;
+    try{await api('/api/accounts/password',{id:b.dataset.pw,password:p});alert('Parol almashtirildi.\n\nLogin: '+b.dataset.pw+'\nYangi parol: '+p);accounts()}catch(e){fail(e)}});
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('"'+b.dataset.del+'" akkaunti va uning HAMMA savollari butunlay oʻchadi. Davom etamizmi?'))return;
+    try{await api('/api/accounts/delete',{id:b.dataset.del});accounts()}catch(e){fail(e)}});
+}
 function adminHome(){
   leave();role='a';
-  app.innerHTML=`<div class="sp"><h1 style="font-size:26px">Ustoz paneli <small style="font-size:14px;color:var(--mut);font-family:Onest,sans-serif">(${esc(acct)})</small></h1><div class="row"><button class="g s" id="lo">Chiqish</button></div></div>
+  app.innerHTML=`<div class="sp"><h1 style="font-size:26px">Ustoz paneli <small style="font-size:14px;color:var(--mut);font-family:Onest,sans-serif">(${esc(acct)})</small></h1><div class="row">${isOwner?'<button class="g s" id="ac">👥 Akkauntlar</button>':''}<button class="g s" id="lo">Chiqish</button></div></div>
   <div class="card" style="padding-top:22px;border-color:${store==='remote'?'var(--turq)':'var(--rose)'}">${store==='remote'?'<b>Savollar doimiy bazada saqlanmoqda ✓</b><div class="hint" style="margin:4px 0 0">Istalgan qurilmadan shu parol bilan kirsangiz hammasi shu yerda.</div>':'<b>Diqqat: saqlash vaqtinchalik!</b><div class="hint" style="margin:4px 0 0">Server qayta ishga tushsa savollar oʻchadi. Doimiy bazani ulang (Upstash). Hozircha pastdagi zaxira nusxadan foydalaning.</div>'}</div>
   <div class="row" style="margin:14px 0"><button id="nw">Yangi mavzu</button></div>
   ${sets.length?sets.map(s=>`<div class="card"><div class="sp"><div><b>${esc(s.name)}</b><div class="hint" style="margin:0">${s.qs.length} ta savol</div></div></div>
   <div class="row" style="margin-top:10px"><button data-st="${s.id}" ${s.qs.length?'':'disabled'}>Yangi oʻyin boshlash</button><button class="g" data-e="${s.id}">Tahrirlash</button><button class="x" data-d="${s.id}">Oʻchirish</button></div></div>`).join(''):'<p class="sub">Hali mavzu yoʻq. Birinchisini yarating.</p>'}
   <div class="row" style="margin-top:22px"><button class="g s" id="bkp">Zaxira nusxa yuklab olish</button><button class="g s" id="rs">Zaxiradan tiklash</button><input type="file" id="rf" accept=".json" hidden></div>`;
   $('#lo').onclick=()=>{T='';LS.s('kt');landing()};
+  if($('#ac'))$('#ac').onclick=accounts;
   $('#bkp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(sets)],{type:'application/json'}));a.download='karvon-zaxira.json';a.click()};
   $('#rs').onclick=()=>$('#rf').click();
   $('#rf').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].text());if(!Array.isArray(a))throw 0;if(!confirm(a.length+' ta mavzu tiklansinmi? Hozirgilari almashtiriladi.'))return;sets=a;await persist();adminHome()}catch(x){toast('Fayl notoʻgʻri')}};
