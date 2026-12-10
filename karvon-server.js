@@ -3,17 +3,27 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const PORT=process.env.PORT||3000,FILE=process.env.DATA_FILE||path.join(__dirname,'data.json');
 // Parol: Render'da ADMIN_PASSWORD muhit oʻzgaruvchisi berilsa, oʻsha ishlaydi; berilmasa — admin01
-const PASS=process.env.ADMIN_PASSWORD||'admin01';
-let D={sets:[],tokens:[]};
+// Ustoz akkauntlari (parol -> akkaunt). Har birining OʻZ savollar bazasi va OʻZ poygalari bor.
+// Standart: admin01 va admin02. Render'da parolni almashtirish: ADMIN_PASSWORD (admin01), ADMIN2_PASSWORD (admin02).
+// Qoʻshimcha akkauntlar: EXTRA_ADMINS="nom1:parol1,nom2:parol2"
+const ACCTS=[{id:'admin01',pw:process.env.ADMIN_PASSWORD||'admin01'},{id:'admin02',pw:process.env.ADMIN2_PASSWORD||'admin02'}];
+(process.env.EXTRA_ADMINS||'').split(',').forEach(x=>{const i=x.indexOf(':');if(i>0){const id=x.slice(0,i).trim().replace(/[^\w.-]/g,'').slice(0,30),pw=x.slice(i+1).trim();if(id&&pw&&!ACCTS.some(a=>a.id===id))ACCTS.push({id,pw})}});
+let D={acc:{},tk:{}};
 // Doimiy saqlash: UPSTASH_REDIS_REST_URL va UPSTASH_REDIS_REST_TOKEN berilsa — bazada, aks holda faylda (Renderda vaqtinchalik!)
 const RURL=process.env.UPSTASH_REDIS_REST_URL,RTOK=process.env.UPSTASH_REDIS_REST_TOKEN,REMOTE=!!(RURL&&RTOK);
 async function rcmd(c){
   const r=await fetch(RURL,{method:'POST',headers:{Authorization:'Bearer '+RTOK,'content-type':'application/json'},body:JSON.stringify(c)});
   const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||('HTTP '+r.status));return j.result;
 }
+function migrate(){
+  if(D.sets){D.acc=D.acc||{};D.acc.admin01=D.acc.admin01||{sets:[]};if(!D.acc.admin01.sets.length)D.acc.admin01.sets=D.sets;delete D.sets}
+  if(Array.isArray(D.tokens)){D.tk=D.tk||{};D.tokens.forEach(t=>{D.tk[t]='admin01'});delete D.tokens}
+  D.acc=D.acc||{};D.tk=D.tk||{};ACCTS.forEach(a=>{if(!D.acc[a.id])D.acc[a.id]={sets:[]}});
+}
 async function load(){
   if(REMOTE){const v=await rcmd(['GET','karvon:data']);if(v)Object.assign(D,JSON.parse(v))}
   else{try{Object.assign(D,JSON.parse(fs.readFileSync(FILE,'utf8')))}catch(e){}}
+  migrate();
 }
 const write=()=>REMOTE?rcmd(['SET','karvon:data',JSON.stringify(D)]):new Promise((ok,no)=>fs.writeFile(FILE,JSON.stringify(D),e=>e?no(e):ok()));
 let chain=Promise.resolve();
@@ -22,7 +32,7 @@ const M={};let fails=[];
 let AVB=null;try{AVB=JSON.parse(fs.readFileSync(path.join(__dirname,'karvon-avatarlar.json'),'utf8')).map(b=>Buffer.from(b,'base64'))}catch(e){}
 const sh=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=crypto.randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
 const eq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
-const adm=t=>!!t&&D.tokens.includes(t);
+const who=t=>{const a=t&&D.tk[t];return a&&ACCTS.some(x=>x.id===a)?a:null};
 const str=(v,n)=>String(v==null?'':v).trim().slice(0,n);
 function cleanSets(a){
   if(!Array.isArray(a))throw 'Notoʻgʻri maʼlumot';
@@ -85,7 +95,7 @@ const srv=http.createServer(async(req,res)=>{
     }
     if(pn==='/api/stream'){
       const m=M[u.searchParams.get('code')];if(!m)return out(404,{e:'Poyga topilmadi'});
-      const pid=u.searchParams.get('pid'),isA=adm(u.searchParams.get('t'));
+      const pid=u.searchParams.get('pid'),isA=!!m.owner&&who(u.searchParams.get('t'))===m.owner;
       res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache',connection:'keep-alive','x-accel-buffering':'no'});
       const c={res,pid,adm:isA};m.cl.push(c);
       res.write('data: '+JSON.stringify(view(m,pid,isA))+'\n\n');
@@ -98,8 +108,11 @@ const srv=http.createServer(async(req,res)=>{
     if(pn==='/api/login'){
       const now=Date.now();fails=fails.filter(x=>now-x<6e4);
       if(fails.length>=8)return out(429,{e:'Koʻp urinish. 1 daqiqadan keyin urining'});
-      if(!eq(b.password,PASS)){fails.push(now);return out(401,{e:'Parol notoʻgʻri'})}
-      const tk=crypto.randomBytes(24).toString('hex');D.tokens=D.tokens.slice(-19).concat(tk);save().catch(()=>{});return out(200,{token:tk});
+      const ac=ACCTS.find(a=>eq(b.password,a.pw));
+      if(!ac){fails.push(now);return out(401,{e:'Parol notoʻgʻri'})}
+      const tk=crypto.randomBytes(24).toString('hex');D.tk[tk]=ac.id;
+      const ks=Object.keys(D.tk);if(ks.length>60)ks.slice(0,ks.length-60).forEach(k=>delete D.tk[k]);
+      save().catch(()=>{});return out(200,{token:tk,acc:ac.id});
     }
     if(pn==='/api/join'){
       const m=M[str(b.code,8)];if(!m||m.state==='final')throw 'Bunday faol poyga yoʻq';
@@ -138,25 +151,26 @@ const srv=http.createServer(async(req,res)=>{
       if(board(m).every(x=>m.p[x.id].a[m.qi]))reveal(m);else broadcast(m);
       return out(200,{ok:1});
     }
-    if(!adm(t))return out(401,{e:'Kirish talab qilinadi'});
+    const acc=who(t);if(!acc)return out(401,{e:'Kirish talab qilinadi'});
+    const AC=D.acc[acc]||(D.acc[acc]={sets:[]});
     if(pn==='/api/sets'){
       if(req.method==='PUT'){
-        const old=D.sets;D.sets=cleanSets(b.sets);
-        try{await save()}catch(e){D.sets=old;console.error('Saqlash xatosi:',e.message);throw 'Saqlab boʻlmadi, qayta urinib koʻring'}
+        const old=AC.sets;AC.sets=cleanSets(b.sets);
+        try{await save()}catch(e){AC.sets=old;console.error('Saqlash xatosi:',e.message);throw 'Saqlab boʻlmadi, qayta urinib koʻring'}
       }
-      return out(200,{sets:D.sets,store:REMOTE?'remote':'file'});
+      return out(200,{sets:AC.sets,acc,store:REMOTE?'remote':'file'});
     }
     if(pn==='/api/match'){
-      const s=D.sets.find(x=>x.id===b.setId);if(!s||!s.qs.length)throw 'Mavzuda savol yoʻq';
+      const s=AC.sets.find(x=>x.id===b.setId);if(!s||!s.qs.length)throw 'Mavzuda savol yoʻq';
       let code;do{code=String(crypto.randomInt(1000,10000))}while(M[code]);
       const qs=sh(s.qs).map(q=>{const i=sh([0,1,2,3]);return{q:q.q,o:i.map(k=>q.o[k]),a:i.indexOf(q.a)}});
       const dn=Number.isInteger(b.dbl)?Math.max(0,Math.min(qs.length,b.dbl)):Math.min(qs.length,2);
       sh([...qs.keys()]).slice(0,dn).forEach(k=>{qs[k].x2=true});
-      M[code]={code,name:s.name,lim:Math.min(60,Math.max(8,(b.lim|0)||20))*1000,rd:Math.min(15,Math.max(3,(b.rd|0)||6))*1000,qs,auto:b.mode==='auto',rs:Math.min(30,Math.max(5,(b.rs|0)||10))*1000,state:'lobby',qi:-1,p:{},cl:[]};
+      M[code]={code,owner:acc,name:s.name,lim:Math.min(60,Math.max(8,(b.lim|0)||20))*1000,rd:Math.min(15,Math.max(3,(b.rd|0)||6))*1000,qs,auto:b.mode==='auto',rs:Math.min(30,Math.max(5,(b.rs|0)||10))*1000,state:'lobby',qi:-1,p:{},cl:[]};
       return out(200,{code});
     }
     if(pn==='/api/host'){
-      const m=M[str(b.code,8)];if(!m)throw 'Poyga topilmadi';
+      const m=M[str(b.code,8)];if(!m||m.owner!==acc)throw 'Poyga topilmadi';
       if(b.action==='next')next(m);
       else if(b.action==='ask')ask(m);
       else if(b.action==='pause'){if(m.state==='reveal'&&m.auto&&!m.paused){clearTimeout(m.tm);m.paused=true;m.pl=Math.max(0,m.end-Date.now());broadcast(m)}}

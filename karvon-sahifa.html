@@ -464,8 +464,8 @@ function pFin(){
 /* ---------- ustoz ---------- */
 function adminEntry(){
   if(!T)return adminLogin();
-  api('/api/sets').then(async j=>{sets=j.sets;store=j.store;
-    let m=[];try{m=JSON.parse(LS.g('kb')||'[]')}catch(e){}
+  api('/api/sets').then(async j=>{sets=j.sets;store=j.store;acct=j.acc||'';
+    let m=[];try{m=JSON.parse(LS.g('kb_'+acct)||'[]')}catch(e){}
     if(!sets.length&&m.length&&confirm('Serverda savollar topilmadi, lekin bu qurilmada '+m.length+' ta mavzuning nusxasi bor. Tiklaymizmi?')){sets=m;await persist()}
     else if(sets.length)mirror();
     adminHome()}).catch(()=>{T='';LS.s('kt');adminLogin()});
@@ -478,12 +478,12 @@ function adminLogin(){
   const go=async()=>{try{const j=await api('/api/login',{password:$('#pw').value});T=j.token;LS.s('kt',T);adminEntry()}catch(e){fail(e)}};
   $('#lg').onclick=go;$('#pw').onkeydown=e=>{if(e.key==='Enter')go()};$('#bk').onclick=landing;
 }
-let store='';
-const mirror=()=>LS.s('kb',JSON.stringify(sets));
+let store='',acct='';
+const mirror=()=>LS.s('kb_'+acct,JSON.stringify(sets));
 const persist=()=>api('/api/sets',{sets},'PUT').then(j=>{sets=j.sets;store=j.store;mirror();toast('Saqlandi ✓')}).catch(e=>{mirror();toast('SAQLANMADI: '+(e.message||'xatolik'))});
 function adminHome(){
   leave();role='a';
-  app.innerHTML=`<div class="sp"><h1 style="font-size:26px">Ustoz paneli</h1><div class="row"><button class="g s" id="lo">Chiqish</button></div></div>
+  app.innerHTML=`<div class="sp"><h1 style="font-size:26px">Ustoz paneli <small style="font-size:14px;color:var(--mut);font-family:Onest,sans-serif">(${esc(acct)})</small></h1><div class="row"><button class="g s" id="lo">Chiqish</button></div></div>
   <div class="card" style="padding-top:22px;border-color:${store==='remote'?'var(--turq)':'var(--rose)'}">${store==='remote'?'<b>Savollar doimiy bazada saqlanmoqda ✓</b><div class="hint" style="margin:4px 0 0">Istalgan qurilmadan shu parol bilan kirsangiz hammasi shu yerda.</div>':'<b>Diqqat: saqlash vaqtinchalik!</b><div class="hint" style="margin:4px 0 0">Server qayta ishga tushsa savollar oʻchadi. Doimiy bazani ulang (Upstash). Hozircha pastdagi zaxira nusxadan foydalaning.</div>'}</div>
   <div class="row" style="margin:14px 0"><button id="nw">Yangi mavzu</button></div>
   ${sets.length?sets.map(s=>`<div class="card"><div class="sp"><div><b>${esc(s.name)}</b><div class="hint" style="margin:0">${s.qs.length} ta savol</div></div></div>
