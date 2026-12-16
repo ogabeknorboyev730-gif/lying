@@ -105,8 +105,14 @@ const srv=http.createServer(async(req,res)=>{
       if(!f)return out(404,{e:'Topilmadi'});
       res.writeHead(200,{'content-type':'image/webp','cache-control':'public,max-age=604800'});return res.end(f);
     }
+    if(pn==='/api/ping'){
+      const m=M[u.searchParams.get('code')],pid=u.searchParams.get('pid');
+      if(!m||(pid&&!m.p[pid]))return out(404,{e:'Topilmadi'});
+      return out(200,{ok:1,state:m.state});
+    }
     if(pn==='/api/stream'){
       const m=M[u.searchParams.get('code')];if(!m)return out(404,{e:'Poyga topilmadi'});
+      const pp=u.searchParams.get('pid');if(pp&&!m.p[pp])return out(404,{e:'Profil topilmadi'});
       const pid=u.searchParams.get('pid'),isA=!!m.owner&&who(u.searchParams.get('t'))===m.owner;
       res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache',connection:'keep-alive','x-accel-buffering':'no'});
       const c={res,pid,adm:isA};m.cl.push(c);
@@ -152,7 +158,13 @@ const srv=http.createServer(async(req,res)=>{
       if(pn==='/api/name'){
         const n=str(b.name,20).replace(/\s+/g,' ');
         if(n.length<2)throw 'Ism kamida 2 ta belgi boʻlsin';
-        if(board(m).some(x=>x.n.toLowerCase()===n.toLowerCase()))throw 'Bu ism band, boshqasini yozing';
+        const dup=board(m).find(x=>x.n.toLowerCase()===n.toLowerCase());
+        if(dup){
+          // Bu ism bilan oldin kirgan oʻyinchi hozir ulanmagan boʻlsa — egasi qaytgan: oldingi profil (ball bilan) tiklanadi
+          if(m.cl.some(c=>c.pid===dup.id))throw 'Bu ism band, boshqasini yozing';
+          if(dup.id!==b.pid){delete m.p[b.pid];bcSoon(m)}
+          return out(200,{ok:1,pid:dup.id});
+        }
         const av=b.v;if(!Number.isInteger(av)||av<0||av>29)throw 'Avatar tanlang';p.n=n;p.v=av;bcSoon(m);return out(200,{ok:1});
       }
       if(!p.n)throw 'Avval ismingizni yozing';

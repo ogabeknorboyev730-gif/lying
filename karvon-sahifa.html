@@ -314,17 +314,23 @@ button.big{width:100%;min-height:52px;font-size:16px;margin-top:14px}
 .qn{display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
 .ld{border:1px solid var(--line);border-radius:16px}
 
+#rc{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;font-weight:600;font-size:13px;box-shadow:var(--sh);white-space:nowrap}
 </style>
 </head>
 <body>
 <header id="tb"><div class="lgo"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lgg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5671F2"/><stop offset="1" stop-color="#2A3FB0"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lgg)"/><rect x="9.5" y="9.5" width="13" height="13" rx="1.5" fill="#F6B232"/><rect x="9.5" y="9.5" width="13" height="13" rx="1.5" fill="#F6B232" transform="rotate(45 16 16)"/><circle cx="16" cy="16" r="3" fill="#2A3FB0"/></svg><span>Karvon</span></div><div id="tbr"><span id="tbc" class="chip" hidden></span></div></header>
+<div id="rc" hidden>Aloqa uzildi — qayta ulanmoqda…</div>
 <main id="app"></main>
 <script>
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={g:k=>{try{return localStorage.getItem(k)}catch(e){return null}},s:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 let T=LS.g('kt')||'',P=null,V=null,ES=null,role='',raf=0,sets=[],ed=null,H='';
-try{P=JSON.parse(LS.g('kp')||'null')}catch(e){}
+const SES={
+  g(){let r=LS.g('kp');if(!r){try{r=sessionStorage.getItem('kp')}catch(e){}}if(!r){const m=document.cookie.match(/(?:^|; )kp=([^;]*)/);if(m)try{r=decodeURIComponent(m[1])}catch(e){}}return r},
+  s(v){const t=v?JSON.stringify(v):null;LS.s('kp',t);try{t?sessionStorage.setItem('kp',t):sessionStorage.removeItem('kp')}catch(e){}document.cookie='kp='+(t?encodeURIComponent(t):'')+';path=/;max-age='+(t?86400:0)+';SameSite=Lax'}
+};
+try{P=JSON.parse(SES.g()||'null')}catch(e){}
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
 async function api(u,b,m){
   const r=await fetch(u,{method:m||(b?'POST':'GET'),headers:{'content-type':'application/json','x-token':T},body:b?JSON.stringify(b):undefined});
@@ -335,15 +341,31 @@ const ic=(n,s)=>`<svg class="ic" width="${s||20}" height="${s||20}" viewBox="0 0
 
 
 /* ---------- ulanish ---------- */
+let RT=0,rtm=0;
+const banner=on=>{const e=document.getElementById('rc');if(e)e.hidden=!on};
 function connect(){
-  if(ES)ES.close();
+  clearTimeout(rtm);
+  if(ES){ES.onerror=null;ES.close()}
   const q=role==='h'?`code=${H}&t=${T}`:`code=${P.code}&pid=${P.pid}`;
-  ES=new EventSource('/api/stream?'+q);
-  ES.onmessage=e=>{V=JSON.parse(e.data);V.at=performance.now();draw()};
-  ES.addEventListener('throw',e=>{try{fly(JSON.parse(e.data))}catch(x){}});
-  ES.onerror=()=>{if(ES&&ES.readyState===2){ES=null;toast('Poyga tugagan yoki topilmadi');if(role==='p'){LS.s('kp');P=null;landing()}else adminHome()}};
+  const es=ES=new EventSource('/api/stream?'+q);
+  es.onopen=()=>{RT=0;banner(false)};
+  es.onmessage=e=>{RT=0;banner(false);V=JSON.parse(e.data);V.at=performance.now();draw()};
+  es.addEventListener('throw',e=>{try{fly(JSON.parse(e.data))}catch(x){}});
+  es.onerror=()=>{if(ES!==es)return;if(es.readyState===2){es.close();ES=null;recover()}else banner(true)};
 }
-function leave(){const tc=document.getElementById('tbc');if(tc)tc.hidden=true;if(ES){ES.close();ES=null}cancelAnimationFrame(raf);window._cn=0;['stb','stp','cb','crw','stbd','mdb'].forEach(i=>{const e=document.getElementById(i);if(e)e.remove()})}
+async function recover(){
+  banner(true);
+  const q=role==='h'?`code=${H}`:`code=${P.code}&pid=${P.pid}`;
+  try{const r=await fetch('/api/ping?'+q);if(r.status===404)return gone()}catch(e){}
+  RT++;rtm=setTimeout(()=>{if((role==='p'&&P)||(role==='h'&&H))connect()},Math.min(1000*Math.pow(2,RT),15000));
+}
+function gone(){
+  banner(false);toast('Poyga tugagan yoki topilmadi');
+  if(role==='p'){SES.s(null);P=null;landing()}else adminHome();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&((role==='p'&&P)||(role==='h'&&H)))connect()});
+addEventListener('pageshow',e=>{if(e.persisted&&((role==='p'&&P)||(role==='h'&&H)))connect()});
+function leave(){clearTimeout(rtm);banner(false);const tc=document.getElementById('tbc');if(tc)tc.hidden=true;if(ES){ES.close();ES=null}cancelAnimationFrame(raf);window._cn=0;['stb','stp','cb','crw','stbd','mdb'].forEach(i=>{const e=document.getElementById(i);if(e)e.remove()})}
 
 const hero=(t,p,c)=>`<section class="hero${c?' sm':''}"><h1>${esc(t)}</h1><p>${esc(p)}</p><div class="cv" aria-hidden="true">🐪🐪🐪🐪</div><svg viewBox="0 0 640 84" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40 C90 6 180 64 300 36 S520 4 640 40 V84 H0Z" fill="var(--d1)"/><path d="M0 62 C120 34 220 76 340 58 S560 36 640 62 V84 H0Z" fill="var(--d2)"/></svg></section>`;
 const AV=['Doppili tuya', 'Burgut jangchi', 'Boʻri', 'Tarvuz', 'Qovun shoh', 'Uzum DJ', 'Murch ajdaho', 'Jin', 'Ipak qurti', 'Kapalak', 'Kosmonavt', 'Registon ritsari', 'Robot', 'Ninja mushuk', 'Qaroqchi toʻti', 'Sehrgar boyqush', 'Feruza ajdaho', 'Samsa', 'Oshpaz', 'Qor qoploni', 'Tulki', 'Panda', 'Yakkashox', 'Chayon', 'Oy', 'Xazina', 'Chaqmoq', 'Yoʻlbars', 'Pingvin', 'Qalʼa'];
@@ -364,12 +386,12 @@ function landing(){
   <p class="adm"><a href="#admin" id="ad">${ic('lock',15)} Ustoz kirishi</a></p>`;
   $('#ad').onclick=e=>{e.preventDefault();adminEntry()};
   $('#cd').onkeydown=e=>{if(e.key==='Enter')$('#jn').click()};
-  $('#jn').onclick=async()=>{try{const code=$('#cd').value.trim(),j=await api('/api/join',{code});P={code,pid:j.pid};LS.s('kp',JSON.stringify(P));role='p';connect()}catch(e){fail(e)}};
+  $('#jn').onclick=async()=>{try{const code=$('#cd').value.trim(),j=await api('/api/join',{code});P={code,pid:j.pid};SES.s(P);role='p';connect()}catch(e){fail(e)}};
 }
 function nameForm(){
   if($('#nm'))return;
   let ch=-1;
-  app.innerHTML=`<h2>Karvoningizni tanlang</h2><p class="sub">Ism yozing va oʻzingizga avatar tanlang. Ikkalasi ham majburiy.</p>
+  app.innerHTML=`<h2>Karvoningizni tanlang</h2><p class="sub">Ism yozing va oʻzingizga avatar tanlang. Ikkalasi ham majburiy. Oldin kirgan boʻlsangiz, xuddi shu ismni yozing — natijangiz qaytariladi.</p>
   <div class="card"><label class="f" for="nm">Ismingiz</label><input id="nm" maxlength="20" autocomplete="off">
   <label class="f">Avatar (30 tadan bittasini tanlang)</label>
   <div class="avg">${AV.map((a,i)=>`<button type="button" class="avb" data-i="${i}" aria-label="${a}">${av(i)}<small>${a}</small></button>`).join('')}</div>
@@ -377,7 +399,7 @@ function nameForm(){
   const chk=()=>{$('#ok').disabled=!(ch>=0&&$('#nm').value.trim().length>=2)};
   document.querySelectorAll('.avb').forEach(b=>b.onclick=()=>{ch=+b.dataset.i;document.querySelectorAll('.avb').forEach(x=>x.classList.toggle('on',x===b));chk()});
   $('#nm').oninput=chk;
-  const go=async()=>{if($('#ok').disabled)return;try{await api('/api/name',{code:P.code,pid:P.pid,name:$('#nm').value,v:ch})}catch(e){fail(e)}};
+  const go=async()=>{if($('#ok').disabled)return;try{const r=await api('/api/name',{code:P.code,pid:P.pid,name:$('#nm').value,v:ch});if(r&&r.pid&&r.pid!==P.pid){P.pid=r.pid;SES.s(P);toast('Oldingi profilingiz tiklandi');connect()}}catch(e){fail(e)}};
   $('#ok').onclick=go;$('#nm').onkeydown=e=>{if(e.key==='Enter')go()};
 }
 const bar=()=>`<div class="gh"><b>${V.me?`<span class="avw" data-t="${V.me.t}">${av(V.me.v,40)}</span>`:''}${esc(V.name)}</b>${V.qi>=0?`<span>Savol ${V.qi+1}/${V.total}</span>`:''}</div>`;
@@ -564,7 +586,7 @@ function pFin(){
   const m=V.me;
   app.innerHTML=`${hero('Poyga yakunlandi',V.name,1)}<h2 style="margin-top:20px">Eng yaxshi beshlik</h2>${podium()}${others()}
   <div class="card"><div class="me">${av(m.v,40)}<span><b>${esc(m.n)}</b>: ${m.rank}-oʻrin, ${m.s} ball</span></div></div><button id="nw">Bosh sahifa</button>`;
-  $('#nw').onclick=()=>{LS.s('kp');P=null;landing()};
+  $('#nw').onclick=()=>{SES.s(null);P=null;landing()};
 }
 
 /* ---------- ustoz ---------- */
